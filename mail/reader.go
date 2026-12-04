@@ -22,6 +22,13 @@ type PartHeader interface {
 	// value. It replaces any existing values associated with key.
 	Set(key, value string)
 
+	// ContentType parses the Content-Type header field. If the header
+	// field is missing, it returns "text/plain".
+	ContentType() (string, map[string]string, error)
+	// ContentDisposition parses the Content-Disposition header field.
+	// If the header field is missing, it returns "".
+	ContentDisposition() (string, map[string]string, error)
+
 	partHeader()
 }
 

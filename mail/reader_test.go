@@ -142,6 +142,62 @@ func TestReader_nonMultipart(t *testing.T) {
 	}
 }
 
+func TestReader_mislabelledAttachment(t *testing.T) {
+	// A PDF file sent as text/plain with an inline disposition is
+	// classified as an inline part. The raw headers must still be
+	// reachable through PartHeader, so callers can tell it apart
+	// from a real text part without a type assertion.
+	s := "Content-Type: multipart/mixed; boundary=message-boundary\r\n" +
+		"\r\n" +
+		"--message-boundary\r\n" +
+		"Content-Type: text/plain; name=\"emailreceipt.pdf\"\r\n" +
+		"Content-Disposition: inline; filename=emailreceipt.pdf\r\n" +
+		"\r\n" +
+		"%PDF-1.4...\r\n" +
+		"--message-boundary--\r\n"
+
+	mr, err := mail.CreateReader(strings.NewReader(s))
+	if err != nil {
+		t.Fatal("Expected no error while creating reader, got:", err)
+	}
+	defer mr.Close()
+
+	p, err := mr.NextPart()
+	if err != nil {
+		t.Fatal("Expected no error while reading part, got:", err)
+	}
+
+	if _, ok := p.Header.(*mail.InlineHeader); !ok {
+		t.Fatalf("Expected a InlineHeader, but got a %T", p.Header)
+	}
+
+	mediaType, params, err := p.Header.ContentType()
+	if err != nil {
+		t.Fatal("Expected no error while parsing Content-Type, got:", err)
+	}
+	if mediaType != "text/plain" {
+		t.Errorf("Expected media type to be %q but got %q", "text/plain", mediaType)
+	}
+	if params["name"] != "emailreceipt.pdf" {
+		t.Errorf("Expected name to be %q but got %q", "emailreceipt.pdf", params["name"])
+	}
+
+	disp, params, err := p.Header.ContentDisposition()
+	if err != nil {
+		t.Fatal("Expected no error while parsing Content-Disposition, got:", err)
+	}
+	if disp != "inline" {
+		t.Errorf("Expected disposition to be %q but got %q", "inline", disp)
+	}
+	if params["filename"] != "emailreceipt.pdf" {
+		t.Errorf("Expected filename to be %q but got %q", "emailreceipt.pdf", params["filename"])
+	}
+
+	if _, err := mr.NextPart(); err != io.EOF {
+		t.Fatal("Expected io.EOF while reading part, but got:", err)
+	}
+}
+
 func TestReader_closeImmediately(t *testing.T) {
 	s := "Content-Type: text/plain\r\n" +
 		"\r\n" +
